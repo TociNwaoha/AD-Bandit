@@ -31,7 +31,7 @@ be spent.
 ## How it fits together
 
 ```mermaid
-flowchart LR
+flowchart TB
     client[API client] --> api[FastAPI]
     api -->|change and job, one transaction| db[(PostgreSQL)]
     db -->|claims due jobs| worker[Worker]
