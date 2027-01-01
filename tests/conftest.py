@@ -22,6 +22,12 @@ os.environ |= {
     "ADBANDIT_DATABASE_URL": URL,
     "ADBANDIT_TOKEN_KEYS": Fernet.generate_key().decode(),
     "ADBANDIT_AUTH_DEV_SECRET": SECRET,
+    "ADBANDIT_PUBLIC_URL": "http://testserver",
+    "ADBANDIT_WEB_APP_URL": "",
+    "ADBANDIT_GOOGLE_CLIENT_ID": "google-id",
+    "ADBANDIT_GOOGLE_CLIENT_SECRET": "google-secret",
+    "ADBANDIT_META_APP_ID": "meta-id",
+    "ADBANDIT_META_APP_SECRET": "meta-secret",
 }
 
 from alembic import command  # noqa: E402
@@ -119,8 +125,8 @@ class Shop:
         self.account = self.connect()
 
     def connect(self) -> str:
-        body = {"network": "simulated", "label": "Test"}
-        return str(self.owner.post(f"{self.path}/connections", body)[0]["id"])
+        body = {"label": "Test"}
+        return str(self.owner.post(f"{self.path}/connections/simulated", body)[0]["id"])
 
     def draft(self, budget: int = 50, **kw: Any) -> Any:
         targets = [{"ad_account_id": self.account, "daily_budget_micros": budget * UNIT}]

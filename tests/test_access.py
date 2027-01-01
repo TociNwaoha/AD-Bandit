@@ -101,3 +101,5 @@ def test_network_tokens_are_encrypted(shop: Shop) -> None:
 def test_production_refuses_development_settings() -> None:
     with pytest.raises(ValidationError, match="AUTH_DEV_SECRET"):
         Settings(environment="production")
+    with pytest.raises(ValidationError, match="PUBLIC_URL"):
+        Settings(environment="production")
