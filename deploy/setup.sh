@@ -10,9 +10,12 @@ if [[ -e private/app.env ]]; then
   exit 0
 fi
 
-read -rp "Google client ID: " google_id
+# The two IDs are not secret, so they can also be given as environment variables.
+google_id=${ADBANDIT_GOOGLE_CLIENT_ID:-}
+[[ -n $google_id ]] || read -rp "Google client ID: " google_id
 read -rsp "Google client secret (nothing shows while you paste): " google_secret; echo
-read -rp "Meta app ID: " meta_id
+meta_id=${ADBANDIT_META_APP_ID:-}
+[[ -n $meta_id ]] || read -rp "Meta app ID: " meta_id
 read -rsp "Meta app secret (nothing shows while you paste): " meta_secret; echo
 for value in "$google_id" "$google_secret" "$meta_id" "$meta_secret"; do
   if [[ ! $value =~ ^[A-Za-z0-9._-]+$ ]]; then
