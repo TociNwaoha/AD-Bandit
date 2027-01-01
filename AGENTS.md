@@ -11,5 +11,9 @@ own folder, containers, network, database and settings.
 - The `adbandit_database` volume holds customer data. Never run `docker compose down --volumes`.
 - The page signs in without a password. It must stay on 127.0.0.1, reached through SSH.
 
+On a shared server, `deploy/create-user.sh` gives Ad Bandit its own limited user and its own Docker. Run
+everything through it, as root, by putting `as-adbandit` in front: `as-adbandit docker compose ps`.
+The limits are in `/etc/systemd/system/user-2901.slice.d/limits.conf`.
+
 Start or update: `docker compose up -d --build`. Status: `docker compose ps`.
 Open it from your own computer: `ssh -L 8000:127.0.0.1:8710 <server>`, then http://localhost:8000.
