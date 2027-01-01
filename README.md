@@ -83,7 +83,35 @@ send a victim a link that connects the victim's ad account to the sender's
 workspace. Network tokens are stored encrypted, and disconnecting deletes them
 at once. See [`connections.py`](src/adbandit/api/connections.py).
 
-## Run it locally
+## Try it
+
+With [uv](https://docs.astral.sh/uv/) installed, one command starts the API, the
+worker, a small web page and a private PostgreSQL database, with nothing else to
+set up:
+
+```sh
+uv run --group local adbandit-local
+```
+
+It asks for Google and Meta app details. Press Enter to skip them; the
+simulated network works without them, through the API. Then open
+<http://localhost:8000>.
+
+To keep it running on a server with Docker, write the settings once, then start
+it. This one does need Google and Meta app details:
+
+```sh
+deploy/setup.sh
+docker compose up -d --build
+```
+
+> [!WARNING]
+> Both of these are for one person trying Ad Bandit. The page signs in
+> **without a password**, so never put it on a public address. On a server it
+> listens only on `127.0.0.1`; reach it through an SSH tunnel, as
+> [AGENTS.md](AGENTS.md) shows.
+
+## Set it up for development
 
 You need [uv](https://docs.astral.sh/uv/), Python 3.12 or newer, and PostgreSQL
 with an empty database named `adbandit`. The database user must be a superuser
