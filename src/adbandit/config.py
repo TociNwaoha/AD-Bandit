@@ -23,12 +23,26 @@ class Settings(BaseSettings):
 
     enable_simulated_network: bool = True
 
+    # Where this API is reached from a browser. Networks send people back here after sign-in.
+    public_url: str = "http://localhost:8000"
+    # Where to send people once a network is connected. Empty shows a plain page instead.
+    web_app_url: str = ""
+
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_ads_version: str = "v26"
+    meta_app_id: str = ""
+    meta_app_secret: str = ""
+    meta_graph_version: str = "v26.0"
+
     # Networks may spend more than a daily budget on a busy day, so forecasts add this margin.
     overspend_margin: float = 0.10
     # Largest move automation may make to one campaign's budget in 24 hours.
     automation_max_daily_move: float = 0.20
     # Networks revise conversions after the fact, so this many recent days are read again.
-    metrics_lookback_days: int = 7
+    metrics_lookback_days: int = 30
+    # How far back the first read of a newly connected account goes.
+    first_import_days: int = 90
 
     @model_validator(mode="after")
     def _production_is_locked_down(self) -> Self:
@@ -42,6 +56,8 @@ class Settings(BaseSettings):
                 problems.append("ADBANDIT_AUTH_DEV_SECRET must not be set")
             if self.enable_simulated_network:
                 problems.append("ADBANDIT_ENABLE_SIMULATED_NETWORK must be false")
+            if not self.public_url.startswith("https://"):
+                problems.append("ADBANDIT_PUBLIC_URL must start with https://")
             if problems:
                 raise ValueError("unsafe production settings: " + "; ".join(problems))
         return self

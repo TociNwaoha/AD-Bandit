@@ -159,6 +159,9 @@ class Connection(InWorkspace, Base):
     network: Mapped[str]
     label: Mapped[str]
     token_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # Meta sign-ins end after about 60 days. Empty when the sign-in has no known end.
+    expires_at: Mapped[datetime | None]
+    # connected, needs_reconnect or disconnected
     status: Mapped[str] = mapped_column(default="connected")
 
 
@@ -175,6 +178,11 @@ class AdAccount(InWorkspace, Base):
     name: Mapped[str]
     currency: Mapped[str] = mapped_column(String(3))
     timezone: Mapped[str]
+    # The Google manager account that gives access to this one, if any.
+    manager_id: Mapped[str | None]
+    # Whether results are read from this account.
+    syncing: Mapped[bool] = mapped_column(default=True)
+    last_synced_at: Mapped[datetime | None]
 
 
 class CampaignPlan(InWorkspace, Base):
@@ -257,7 +265,19 @@ class Change(InWorkspace, Base):
     idempotency_key: Mapped[str | None]
 
 
-class DailyMetric(InWorkspace, Base):
+class Numbers:
+    """One day's results, as a network reports them."""
+
+    day: Mapped[date] = mapped_column(Date)
+    impressions: Mapped[int] = mapped_column(BigInteger)
+    clicks: Mapped[int] = mapped_column(BigInteger)
+    spend_micros: Mapped[int] = mapped_column(BigInteger)
+    conversions: Mapped[float]
+    conversion_value_micros: Mapped[int] = mapped_column(BigInteger)
+    updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
+
+
+class DailyMetric(InWorkspace, Numbers, Base):
     """One ad's results for one day, as the network reports them."""
 
     __tablename__ = "daily_metrics"
@@ -267,13 +287,42 @@ class DailyMetric(InWorkspace, Base):
         same_workspace("network_object_id", "network_objects", "CASCADE"),
     )
     network_object_id: Mapped[UUID]
-    day: Mapped[date] = mapped_column(Date)
-    impressions: Mapped[int] = mapped_column(BigInteger)
-    clicks: Mapped[int] = mapped_column(BigInteger)
-    spend_micros: Mapped[int] = mapped_column(BigInteger)
-    conversions: Mapped[float]
-    conversion_value_micros: Mapped[int] = mapped_column(BigInteger)
-    updated_at: Mapped[datetime] = mapped_column(default=now, onupdate=now)
+
+
+class ImportedCampaign(InWorkspace, Base):
+    """A campaign found in a connected account that Ad Bandit did not make.
+
+    Kept apart from network_campaigns so it can never count toward limits or be changed: Ad Bandit
+    only reports on it.
+    """
+
+    __tablename__ = "imported_campaigns"
+    __table_args__ = (
+        linkable(),
+        UniqueConstraint("ad_account_id", "external_id"),
+        same_workspace("ad_account_id", "ad_accounts", "CASCADE"),
+    )
+    ad_account_id: Mapped[UUID]
+    external_id: Mapped[str]
+    name: Mapped[str]
+    active: Mapped[bool]
+    # Empty when the budget is shared between campaigns or set on each ad set.
+    daily_budget_micros: Mapped[int | None] = mapped_column(BigInteger)
+
+
+class ImportedResult(InWorkspace, Numbers, Base):
+    """One imported campaign's results for one day.
+
+    Measured per campaign, because some Google campaign types have no results per ad.
+    """
+
+    __tablename__ = "imported_results"
+    __table_args__ = (
+        UniqueConstraint("imported_campaign_id", "day"),
+        Index("ix_imported_results_workspace_day", "workspace_id", "day"),
+        same_workspace("imported_campaign_id", "imported_campaigns", "CASCADE"),
+    )
+    imported_campaign_id: Mapped[UUID]
 
 
 class Brand(InWorkspace, Base):

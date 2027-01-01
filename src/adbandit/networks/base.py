@@ -6,7 +6,7 @@ network's objects instead of being forced into a shared shape.
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Protocol
 
 from adbandit.brief import Brief
@@ -14,6 +14,10 @@ from adbandit.brief import Brief
 
 class NetworkError(Exception):
     """The network refused, and asking again will not help."""
+
+
+class NeedsReconnect(NetworkError):
+    """The customer has to sign in again."""
 
 
 class TemporaryNetworkError(NetworkError):
@@ -31,6 +35,7 @@ class Account:
     external_id: str
     currency: str
     token: str | None = field(default=None, repr=False)
+    manager_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -39,6 +44,7 @@ class AccountInfo:
     name: str
     currency: str
     timezone: str
+    manager_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -66,13 +72,51 @@ class RemoteObject:
 
 @dataclass(frozen=True)
 class MetricRow:
-    external_id: str
+    external_id: str  # of the ad, or of the campaign when importing
     day: date
     impressions: int
     clicks: int
     spend_micros: int
     conversions: float
     conversion_value_micros: int
+
+
+@dataclass(frozen=True)
+class SignIn:
+    token: str = field(repr=False)
+    expires_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class FoundCampaign:
+    external_id: str
+    name: str
+    active: bool
+    daily_budget_micros: int | None
+
+
+class Source(Protocol):
+    """An ad network that customers sign in to and results are read from."""
+
+    name: str
+
+    def configured(self) -> bool: ...
+
+    def sign_in_url(self, redirect_uri: str, state: str) -> str: ...
+
+    def finish_sign_in(self, code: str, redirect_uri: str) -> SignIn: ...
+
+    def accounts(self, token: str) -> list[AccountInfo]: ...
+
+    def read_campaigns(
+        self, account: Account, since: date, until: date
+    ) -> tuple[list[FoundCampaign], list[MetricRow]]:
+        """All campaigns, and their results per day. Every row's campaign is in the list."""
+        ...
+
+    def revoke(self, token: str) -> None:
+        """Ask the network to forget the sign-in."""
+        ...
 
 
 class Network(Protocol):

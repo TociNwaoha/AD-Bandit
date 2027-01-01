@@ -16,5 +16,6 @@ def encrypt(secret: str) -> bytes:
     return _box().encrypt(secret.encode())
 
 
-def decrypt(token: bytes) -> str:
-    return _box().decrypt(token).decode()
+def decrypt(token: bytes, max_age: int | None = None) -> str:
+    """Raises cryptography.fernet.InvalidToken if changed, or older than max_age seconds."""
+    return _box().decrypt(token, ttl=max_age).decode()

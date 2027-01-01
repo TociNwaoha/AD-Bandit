@@ -8,8 +8,7 @@ from contextlib import contextmanager
 from datetime import timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select, text
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from adbandit import changes, guardrails
@@ -17,6 +16,7 @@ from adbandit.audit import record
 from adbandit.config import get_settings
 from adbandit.crypto import decrypt
 from adbandit.db import get_engine, session_scope
+from adbandit.importer import import_failed, import_results, save_results
 from adbandit.jobs import Busy, Claimed, Handler, enqueue, run_next
 from adbandit.models import (
     AdAccount,
@@ -254,35 +254,7 @@ def sync_metrics(job: Claimed) -> None:
         today = now().date()
         since = today - timedelta(days=get_settings().metrics_lookback_days)
         rows = network.metrics(account, list(ads), since, today) if ads else []
-        if rows:
-            statement = insert(DailyMetric).values(
-                [
-                    {
-                        "workspace_id": job.workspace_id,
-                        "network_object_id": ads[r.external_id],
-                        "day": r.day,
-                        "impressions": r.impressions,
-                        "clicks": r.clicks,
-                        "spend_micros": r.spend_micros,
-                        "conversions": r.conversions,
-                        "conversion_value_micros": r.conversion_value_micros,
-                    }
-                    for r in rows
-                ]
-            )
-            numbers = (
-                "impressions",
-                "clicks",
-                "spend_micros",
-                "conversions",
-                "conversion_value_micros",
-            )
-            s.execute(
-                statement.on_conflict_do_update(
-                    index_elements=["network_object_id", "day"],
-                    set_={n: statement.excluded[n] for n in numbers} | {"updated_at": func.now()},
-                )
-            )
+        save_results(s, DailyMetric, "network_object_id", job.workspace_id, ads, rows)
         s.commit()
         _match_reality(s, account_id, network, account)
         workspace = guardrails.lock_workspace(s, job.workspace_id)
@@ -349,6 +321,7 @@ def sync_failed(job: Claimed, error: str) -> None:
 HANDLERS = {
     "apply_change": Handler(apply_change, change_failed),
     "sync_metrics": Handler(sync_metrics, sync_failed),
+    "import_results": Handler(import_results, import_failed),
 }
 
 
