@@ -2,7 +2,8 @@
 
 It starts a private database, the API and the worker, and shows a small page at
 http://localhost:8000. Nothing here is part of the product: the page signs in without a password, so
-it only answers on this computer and refuses to start with production settings.
+it refuses production settings and must only be reachable by its owner: on this computer, or on a
+server's loopback address through SSH (see compose.yaml).
 """
 
 import logging
@@ -88,6 +89,10 @@ def make_app() -> FastAPI:
     """The normal API plus the local page. The deployed API never includes this page."""
     from adbandit.api.app import app as api
 
+    if get_settings().environment == "production":
+        raise RuntimeError(
+            "the local page signs in without a password, so it cannot run in production"
+        )
     local = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     # Stops other websites from reaching this computer under a name of their own.
     local.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])

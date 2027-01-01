@@ -1,0 +1,55 @@
+# Ad Bandit on a server, private to its owner. Run deploy/setup.sh once before the first start.
+#
+# The page signs in without a password, so it is only published on the server's own loopback
+# address and reached through SSH. Never publish it on a public address or put a proxy in front.
+name: adbandit
+
+x-app: &app
+  image: adbandit
+  env_file: private/app.env
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  mem_limit: 384m
+  cpus: 1
+  logging: &logging
+    options: { max-size: 10m, max-file: "3" }
+
+services:
+  database:
+    image: postgres:16-alpine
+    env_file: private/database.env
+    restart: unless-stopped
+    volumes: ["database:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "adbandit_owner", "-d", "adbandit"]
+      interval: 3s
+      retries: 20
+    mem_limit: 512m
+    cpus: 1
+    logging: *logging
+
+  migrate:
+    <<: *app
+    build: .
+    command: alembic upgrade head
+    restart: "no"
+    depends_on:
+      database: { condition: service_healthy }
+
+  api:
+    <<: *app
+    ports: ["127.0.0.1:${ADBANDIT_PORT:-8710}:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    <<: *app
+    command: adbandit-worker
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  database:

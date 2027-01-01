@@ -1,0 +1,15 @@
+# For anyone, or any agent, working on a server that runs Ad Bandit
+
+Ad Bandit is a separate product. It shares nothing with other projects on the same server: it has its
+own folder, containers, network, database and settings.
+
+- Everything it owns is in this folder or in the Docker Compose project `adbandit`.
+- When working on another project, do not change, restart or reuse anything here.
+- When working on Ad Bandit, do not change anything outside this folder and that Compose project. Never
+  run commands that affect all of Docker, such as `docker system prune`.
+- `private/` holds secrets. Do not read, print or commit it.
+- The `adbandit_database` volume holds customer data. Never run `docker compose down --volumes`.
+- The page signs in without a password. It must stay on 127.0.0.1, reached through SSH.
+
+Start or update: `docker compose up -d --build`. Status: `docker compose ps`.
+Open it from your own computer: `ssh -L 8000:127.0.0.1:8710 <server>`, then http://localhost:8000.
