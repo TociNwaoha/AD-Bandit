@@ -10,20 +10,15 @@ from sqlalchemy.dialects.postgresql import insert
 from adbandit.api.deps import Admin, CurrentUser, Db, Editor, Owner, Viewer
 from adbandit.audit import record
 from adbandit.changes import pause_everything
-from adbandit.crypto import encrypt
 from adbandit.db import set_context
 from adbandit.guardrails import lock_workspace
 from adbandit.models import (
-    AdAccount,
     AuditEvent,
-    Connection,
     Membership,
     Role,
     User,
     Workspace,
 )
-from adbandit.networks import get_network
-from adbandit.worker import schedule_sync
 
 router = APIRouter(tags=["workspaces"])
 
@@ -200,73 +195,6 @@ def _keep_an_owner(access: Owner) -> None:
     ).all()
     if len(owners) == 1:
         raise HTTPException(409, "a workspace needs at least one owner")
-
-
-# --- Network connections ---------------------------------------------------------------------
-
-
-class ConnectionIn(BaseModel):
-    network: str
-    label: str = Field(min_length=1, max_length=100)
-
-
-class AdAccountOut(Out):
-    id: UUID
-    network: str
-    external_id: str
-    name: str
-    currency: str
-    timezone: str
-
-
-@router.post("/workspaces/{workspace_id}/connections", status_code=201)
-def connect(body: ConnectionIn, access: Admin) -> list[AdAccountOut]:
-    """Connect an ad network. Real networks will use their own sign-in page in phase 2."""
-    try:
-        network = get_network(body.network)
-    except KeyError:
-        raise HTTPException(422, f"{body.network} cannot be connected yet") from None
-    session = access.session
-    token = f"simulated-{uuid4().hex}"
-    connection = Connection(
-        workspace_id=access.workspace_id,
-        network=body.network,
-        label=body.label,
-        token_encrypted=encrypt(token),
-    )
-    session.add(connection)
-    session.flush()
-    accounts = [
-        AdAccount(
-            workspace_id=access.workspace_id,
-            connection_id=connection.id,
-            network=body.network,
-            external_id=info.external_id,
-            name=info.name,
-            currency=info.currency,
-            timezone=info.timezone,
-        )
-        for info in network.accounts(token)
-    ]
-    session.add_all(accounts)
-    session.flush()
-    for account in accounts:
-        schedule_sync(session, access.workspace_id, account.id)
-    record(
-        session,
-        access.workspace_id,
-        access.actor,
-        "network.connected",
-        connection.id,
-        {"network": body.network},
-    )
-    session.commit()
-    return [AdAccountOut.model_validate(a) for a in accounts]
-
-
-@router.get("/workspaces/{workspace_id}/ad-accounts", response_model=list[AdAccountOut])
-def list_ad_accounts(access: Viewer) -> Any:
-    return access.session.scalars(select(AdAccount).order_by(AdAccount.created_at)).all()
 
 
 # --- History ---------------------------------------------------------------------------------
