@@ -330,6 +330,10 @@ def main() -> None:
     stop = threading.Event()
     for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, lambda *_: stop.set())
+    work_until(stop)
+
+
+def work_until(stop: threading.Event) -> None:
     log.info("worker started")
     while not stop.is_set():
         try:
