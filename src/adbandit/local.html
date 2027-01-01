@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ad Bandit</title>
+<style>
+  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent);
+          --quiet: color-mix(in srgb, currentColor 65%, transparent); --bad: #c0362c; }
+  @media (prefers-color-scheme: dark) { :root { --bad: #ff8a80; } }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 32px 20px; }
+  h1 { font-size: 24px; margin: 0; } h2 { font-size: 18px; margin: 40px 0 8px; }
+  p { margin: 8px 0; max-width: 65ch; } .quiet { color: var(--quiet); } .bad { color: var(--bad); }
+  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  button, select, input { font: inherit; padding: 6px 12px; }
+  .wide { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+  th { font-weight: 600; } .n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.sum td { font-weight: 600; }
+</style>
+<h1>Ad Bandit</h1>
+<p class="quiet">Running on this computer. It only reads your accounts and cannot change or launch ads on them.</p>
+<p id="message" role="status"></p>
+<main id="main"></main>
+<script>
+const main = document.getElementById("main"), message = document.getElementById("message");
+let token, shop;
+
+// Names come from the ad networks, so text is always set as text and never as HTML.
+function el(tag, props = {}, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function say(text, bad = false) { message.textContent = text; message.className = bad ? "bad" : ""; }
+
+async function api(method, path, body) {
+  const response = await fetch("/v1" + path, {
+    method, body: body && JSON.stringify(body),
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+  });
+  const data = response.status === 204 ? null : await response.json();
+  if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
+  return data;
+}
+const act = (work) => async () => { try { await work(); } catch (e) { say(e.message, true); } };
+const money = (micros) => new Intl.NumberFormat(undefined, { style: "currency", currency: shop.currency }).format(micros / 1e6);
+const count = (n) => new Intl.NumberFormat().format(n);
+const networkName = (n) => ({ google: "Google Ads", meta: "Meta" })[n] ?? n;
+function day(offset) {
+  const d = new Date(); d.setDate(d.getDate() + offset);
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+}
+function table(heads, rows) {
+  const cell = (tag, value, i) => el(tag, { className: heads[i][1] ? "n" : "" }, value);
+  const body = rows.map((r) => el("tr", { className: r.sum ? "sum" : "" }, ...r.cells.map((c, i) => cell("td", c, i))));
+  return el("div", { className: "wide" }, el("table", {},
+    el("thead", {}, el("tr", {}, ...heads.map((h, i) => cell("th", h[0], i)))), el("tbody", {}, ...body)));
+}
+
+function firstRun() {
+  const currency = el("input", { value: "USD", maxLength: 3, size: 4, id: "currency" });
+  const start = el("button", { onclick: act(async () => {
+    // The smallest possible limits: this page is for reading results, not for launching.
+    await api("POST", "/workspaces", { name: "My business", currency: currency.value.trim().toUpperCase(),
+      monthly_cap_micros: 1, campaign_daily_cap_micros: 1 });
+    await load();
+  }) }, "Continue");
+  main.replaceChildren(el("h2", {}, "Which currency do your ad accounts use?"),
+    el("p", { className: "quiet" }, "Accounts in another currency are listed but not read."),
+    el("div", { className: "row" }, el("label", { htmlFor: "currency" }, "Currency code"), currency, start));
+}
+
+function connect(network, again) {
+  return el("button", { onclick: act(async () => {
+    location.href = (await api("POST", `${shop.path}/connections/${network}/start`)).url;
+  }) }, `${again ? "Connect again:" : "Connect"} ${networkName(network)}`);
+}
+
+async function showReport(box, days) {
+  const until = day(-1), since = day(-days);
+  const report = await api("GET", `${shop.path}/report?since=${since}&until=${until}`);
+  const numbers = (r) => [money(r.spend_micros), count(r.impressions), count(r.clicks), count(r.conversions), money(r.conversion_value_micros)];
+  const heads = [["Spend", 1], ["Impressions", 1], ["Clicks", 1], ["Conversions", 1], ["Conversion value", 1]];
+  box.replaceChildren(el("p", { className: "quiet" }, `${since} to ${until}. Today is left out because it is still changing.`));
+  if (!report.campaigns.length) { box.append(el("p", {}, "No results in this period.")); return; }
+  for (const n of report.networks) {
+    const rows = report.campaigns.filter((c) => c.network === n.network).sort((a, b) => b.spend_micros - a.spend_micros);
+    box.append(el("h2", {}, networkName(n.network)), table([["Campaign"], ["Account"], ...heads], [
+      { cells: ["All campaigns", "", ...numbers(n)], sum: true },
+      ...rows.map((r) => ({ cells: [r.name, r.account, ...numbers(r)] })) ]));
+  }
+  if (report.networks.length > 1) box.append(el("p", {}, `Together: ${money(report.total.spend_micros)} spent. Both networks can claim the same sale, so conversions may overlap.`));
+  box.append(el("h2", {}, "By day"), table([["Day"], ["Network"], ...heads],
+    report.days.slice().reverse().map((d) => ({ cells: [d.day, networkName(d.network), ...numbers(d)] }))));
+}
+
+async function load() {
+  token = (await (await fetch("/local/token")).json()).token;
+  [shop] = await api("GET", "/workspaces");
+  if (!shop) return firstRun();
+  shop.path = `/workspaces/${shop.id}`;
+  const [connections, accounts, audit] = await Promise.all(
+    ["connections", "ad-accounts", "audit"].map((p) => api("GET", `${shop.path}/${p}`)));
+  const live = connections.filter((c) => c.status !== "disconnected");
+  const broken = live.filter((c) => c.status === "needs_reconnect");
+
+  const rows = accounts.map((a) => {
+    const problem = audit.find((e) => e.action === "results.sync_failed" && e.subject === a.id);
+    const failed = problem && (!a.last_synced_at || problem.created_at > a.last_synced_at);
+    const connected = live.some((c) => c.id === a.connection_id && c.status === "connected");
+    const state = !connected ? "Not connected"
+      : !a.syncing ? "Not read"
+      : failed ? el("span", { className: "bad" }, problem.data.error)
+      : a.last_synced_at ? `Read ${new Date(a.last_synced_at).toLocaleString()}` : "Reading now. Refresh in a minute.";
+    const set = (syncing) => act(async () => {
+      await api("PUT", `${shop.path}/ad-accounts/${a.id}`, { syncing });
+      say(syncing ? "Reading now. Refresh the page in a minute." : "This account will not be read."); await load();
+    });
+    const buttons = el("div", { className: "row" });
+    if (connected) {
+      buttons.append(el("button", { onclick: set(true) }, a.syncing ? "Read now" : "Read this account"));
+      if (a.syncing) buttons.append(el("button", { onclick: set(false) }, "Stop"));
+    }
+    return { cells: [networkName(a.network), a.name, a.external_id, a.currency, state, buttons] };
+  });
+  const box = el("div"), choose = el("select", { id: "days" },
+    ...[7, 30, 90].map((d) => el("option", { value: d }, `Last ${d} days`)));
+  choose.onchange = act(() => showReport(box, Number(choose.value)));
+  main.replaceChildren(el("h2", {}, "Ad accounts"));
+  for (const c of broken) main.append(el("p", { className: "bad" }, `The ${networkName(c.network)} sign-in has ended. Connect it again below.`));
+  if (rows.length) main.append(table([["Network"], ["Name"], ["ID"], ["Currency"], ["Status"], [""]], rows));
+  else main.append(el("p", {}, "No accounts yet. Connect a network to start."));
+  main.append(el("p", { className: "row" }, ...["google", "meta"].map((n) => connect(n, live.some((c) => c.network === n)))));
+  if (rows.length) {
+    main.append(el("h2", {}, "Results"), el("div", { className: "row" }, el("label", { htmlFor: "days" }, "Period"), choose), box);
+    await showReport(box, 7);
+  }
+}
+
+const back = new URLSearchParams(location.search);
+if (location.pathname === "/connected") {
+  say(back.get("message") ?? "", back.get("ok") !== "1");
+  history.replaceState(null, "", "/");
+}
+act(load)();
+</script>
+</html>

@@ -12,15 +12,19 @@ dependencies = [
   "pydantic>=2.14",
   "pydantic-settings>=2",
   "pyjwt[crypto]>=2.15",
+  "python-dotenv>=1",
   "sqlalchemy>=2.1",
   "uvicorn>=0.30",
 ]
 
 [dependency-groups]
+# A private PostgreSQL for adbandit-local, so nothing has to be installed first.
+local = ["pixeltable-pgserver>=0.7.2"]
 dev = ["mypy>=2", "pytest>=9", "ruff>=0.17"]
 
 [project.scripts]
 adbandit-worker = "adbandit.worker:main"
+adbandit-local = "adbandit.local:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -43,3 +47,8 @@ ignore = ["B008"]
 packages = ["adbandit"]
 mypy_path = "src"
 strict = true
+
+[[tool.mypy.overrides]]
+# Only installed with the "local" group.
+module = "pixeltable_pgserver.*"
+ignore_missing_imports = true
