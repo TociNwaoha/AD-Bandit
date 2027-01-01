@@ -10,18 +10,22 @@ The name comes from the
 problem of splitting money between uncertain options while learning which one is
 best. That is the job of the budget optimizer planned for a later phase.
 
-**Status:** the foundation is built and runs against a simulated ad network.
-Google, Meta and TikTok are planned and not connected yet, so no real money can
-be spent.
+**Status:** customers can connect Google Ads and Meta to import campaigns and
+daily results. Ad Bandit only reads from them, and this is tested against
+stand-in servers, not yet a real account. Launching works only on a simulated
+network, so it cannot spend real money yet. TikTok is planned.
 
 ## What works today
 
-- **Campaigns:** one brief becomes a campaign, an ad group and ads, and goes
-  from draft to live to reported.
+- **Connections:** customers sign in at Google or Meta, and campaigns and daily
+  results are imported every hour. The networks are reported side by side.
+- **Campaigns:** on the simulated network, one brief becomes a campaign, an
+  ad group and ads, and goes from draft to live to reported.
 - **Approvals:** launches, budget changes and resumes wait for an admin. Pausing
   never waits.
 - **Spending limits:** a daily cap per campaign, a monthly cap per workspace,
-  and one call that pauses everything.
+  and one call that pauses everything. They cover campaigns launched here, not
+  imported ones.
 - **Teams:** workspaces with viewer, editor, admin and owner roles.
 - **History:** an audit log the application can add to but not edit, and an undo
   for changes that were carried out.
@@ -36,13 +40,17 @@ flowchart TB
     api -->|change and job, one transaction| db[(PostgreSQL)]
     db -->|claims due jobs| worker[Worker]
     worker -->|results| db
-    worker --> adapter[Network adapter]
-    adapter --> sim[Simulated network]
-    adapter -.planned.-> real[Google, Meta, TikTok]
+    worker -->|launches and reads| sim[Simulated network]
+    real[Google Ads, Meta] -->|campaigns and results, read only| worker
 ```
 
 The API never calls an ad network to change a campaign. It records the change,
 and the worker carries it out after approval.
+
+Each network sits behind one of two interfaces in
+[`base.py`](src/adbandit/networks/base.py): a `Source` can be signed in to and
+read, and a `Network` can also launch and change campaigns. Google and Meta are
+sources for now, so the code has no way to change a campaign there.
 
 ## Design decisions
 
@@ -70,6 +78,11 @@ limits each session to one workspace, so a query that forgets its filter returns
 nothing instead of another customer's data. A test fails if a new workspace
 table has no policy. See [`db.py`](src/adbandit/db.py).
 
+**A sign-in belongs to the browser that started it.** Otherwise someone could
+send a victim a link that connects the victim's ad account to the sender's
+workspace. Network tokens are stored encrypted, and disconnecting deletes them
+at once. See [`connections.py`](src/adbandit/api/connections.py).
+
 ## Run it locally
 
 You need [uv](https://docs.astral.sh/uv/), Python 3.12 or newer, and PostgreSQL
@@ -96,6 +109,9 @@ Start the worker in a second terminal:
 uv run adbandit-worker
 ```
 
+Connecting Google or Meta also needs an app registered with that network. Its
+settings are listed in `.env.example`; the simulated network needs none.
+
 The interactive API docs are at <http://localhost:8000/docs>. To call the API,
 make a sign-in token that lasts an hour:
 
@@ -113,12 +129,14 @@ print(jwt.encode({'sub': 'dev', 'email': 'dev@example.com', 'email_verified': Tr
 The tests run against a real PostgreSQL database. They cover the failures that
 would cost money: lost answers from a network, a worker that dies mid-job, two
 approvals racing for the same budget, and a pause that arrives during a launch.
+Google and Meta are replaced by stand-in servers.
 [CONTRIBUTING.md](CONTRIBUTING.md) has the commands.
 
 ## Roadmap
 
 1. **Foundation** (done): accounts, limits, approvals, job queue, simulated network
-2. **Read:** connect Google and Meta, and import campaigns and results
+2. **Read** (built, to be checked against real accounts): connect Google and
+   Meta, and import campaigns and results
 3. **Launch:** create and manage real campaigns
 4. **Decide:** TikTok, sales data, the budget optimizer and the brand agent, as
    suggestions a person approves
