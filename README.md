@@ -26,6 +26,8 @@ network, so it cannot spend real money yet. TikTok is planned.
 - **Spending limits:** a daily cap per campaign, a monthly cap per workspace,
   and one call that pauses everything. They cover campaigns launched here, not
   imported ones.
+- **Sign-in:** a hosted page where invited people sign in with a password. Customers
+  can delete what was read from a network, and so can Meta on their behalf.
 - **Teams:** workspaces with viewer, editor, admin and owner roles.
 - **History:** an audit log the application can add to but not edit, and an undo
   for changes that were carried out.
@@ -78,6 +80,11 @@ limits each session to one workspace, so a query that forgets its filter returns
 nothing instead of another customer's data. A test fails if a new workspace
 table has no policy. See [`db.py`](src/adbandit/db.py).
 
+**Passwords are slow to guess and sessions can be ended.** Passwords are hashed
+with Argon2, and repeated attempts are refused. Sessions live in the database
+as hashes, so signing out works at once and a leaked table signs nobody in. See
+[`passwords.py`](src/adbandit/passwords.py).
+
 **A sign-in belongs to the browser that started it.** Otherwise someone could
 send a victim a link that connects the victim's ad account to the sender's
 workspace. Network tokens are stored encrypted, and disconnecting deletes them
@@ -110,6 +117,10 @@ docker compose up -d --build
 > **without a password**, so never put it on a public address. On a server it
 > listens only on `127.0.0.1`; reach it through an SSH tunnel, as
 > [AGENTS.md](AGENTS.md) shows.
+
+To put it on a public https address, where people sign in with a password, run
+`deploy/go-public.sh` on that server and follow what it prints. Accounts are
+opened by invitation, from the server's command line.
 
 ## Set it up for development
 

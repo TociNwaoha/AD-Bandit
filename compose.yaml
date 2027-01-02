@@ -1,7 +1,10 @@
 # Ad Bandit on a server, private to its owner. Run deploy/setup.sh once before the first start.
 #
-# The page signs in without a password, so it is only published on the server's own loopback
+# The "api" page signs in without a password, so it is only published on the server's own loopback
 # address and reached through SSH. Never publish it on a public address or put a proxy in front.
+#
+# The "web" page signs in with a password and is the one to put behind an https proxy. It starts only
+# after deploy/go-public.sh has been run.
 name: adbandit
 
 x-app: &app
@@ -42,6 +45,17 @@ services:
   api:
     <<: *app
     ports: ["127.0.0.1:${ADBANDIT_PORT:-8710}:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  web:
+    <<: *app
+    profiles: [public]
+    env_file:
+      - private/app.env
+      - { path: private/public.env, required: false }
+    command: uvicorn --factory adbandit.web:make_app --host 0.0.0.0 --port 8000 --no-access-log
+    ports: ["127.0.0.1:${ADBANDIT_WEB_PORT:-8711}:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
 
