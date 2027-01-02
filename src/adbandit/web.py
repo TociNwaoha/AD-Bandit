@@ -160,7 +160,7 @@ def make_app() -> FastAPI:
         response.headers["Content-Security-Policy"] = (
             f"default-src 'none'; script-src 'nonce-{request.state.nonce}'; "
             "style-src 'unsafe-inline'; connect-src 'self'; form-action 'self'; "
-            "base-uri 'none'; frame-ancestors 'none'"
+            "img-src data:; base-uri 'none'; frame-ancestors 'none'"
         )
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
         response.headers["X-Content-Type-Options"] = "nosniff"

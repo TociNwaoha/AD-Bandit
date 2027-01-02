@@ -4,39 +4,167 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ad Bandit</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Crect width='1024' height='1024' rx='220' fill='%2315332b'/%3E%3Cpath fill='%23f4b942' fill-rule='evenodd' d='M172 430c90-84 250-80 340-20 90-60 250-64 340 20 8 140-70 250-170 250-80 0-120-60-170-80-50 20-90 80-170 80-100 0-178-110-170-250zm102 85a78 56 0 1 0 156 0 78 56 0 1 0-156 0zm320 0a78 56 0 1 0 156 0 78 56 0 1 0-156 0z'/%3E%3C/svg%3E">
 <style>
-  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent);
-          --quiet: color-mix(in srgb, currentColor 65%, transparent); --bad: #c0362c; }
-  @media (prefers-color-scheme: dark) { :root { --bad: #ff8a80; } }
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 32px 20px; }
-  h1 { font-size: 24px; margin: 0; } h2 { font-size: 18px; margin: 40px 0 8px; }
-  p { margin: 8px 0; max-width: 65ch; } .quiet { color: var(--quiet); } .bad { color: var(--bad); }
-  .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-  button, select, input { font: inherit; padding: 6px 12px; }
+  :root {
+    color-scheme: light dark;
+    --page: #f5f7f6; --card: #fff; --ink: #14211c; --quiet: #5b6b64; --line: #e1e7e4; --hover: #f0f4f2;
+    --side: #15332b; --side-ink: #e9f1ed; --side-quiet: #a3bab0; --gold: #f4b942;
+    --accent: #12805c; --good: #0b6b4b; --bad: #b3322a; --bad-wash: #fcefed; --good-wash: #e6f4ee;
+    --google: #12805c; --meta: #e0951a; --simulated: #6a5be0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0e1512; --card: #16201c; --ink: #e9f0ed; --quiet: #9aaba3; --line: #28352f; --hover: #1d2924;
+      --side: #0f241e; --accent: #35b98b; --good: #5ccb9f; --bad: #ff8f85; --bad-wash: #35201e; --good-wash: #17332a;
+      --google: #1f9d74; --meta: #d28e05; --simulated: #8b7df0;
+    }
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--page); color: var(--ink); }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: 24px; line-height: 1.25; letter-spacing: -.01em; }
+  h2 { font-size: 16px; }
+  a { color: inherit; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .quiet { color: var(--quiet); } .small { font-size: 13px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+  .push { margin-left: auto; }
+
+  .app { display: grid; grid-template-columns: 216px minmax(0, 1fr); min-height: 100vh; }
+  .side { background: var(--side); color: var(--side-ink); padding: 24px 14px; display: flex; flex-direction: column;
+          gap: 28px; position: sticky; top: 0; height: 100vh; }
+  .side :focus-visible { outline-color: var(--gold); }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 10px; font-size: 17px; font-weight: 650; }
+  .brand svg { width: 34px; fill: var(--gold); }
+  nav { display: grid; gap: 4px; }
+  nav a { padding: 8px 10px; border-radius: 8px; text-decoration: none; color: var(--side-quiet); }
+  nav a:hover { color: var(--side-ink); }
+  nav a[aria-current] { background: rgb(255 255 255 / .1); color: var(--side-ink); font-weight: 600; }
+  .foot { margin-top: auto; padding: 0 10px; display: grid; gap: 10px; font-size: 13px; color: var(--side-quiet); }
+  #signed-in { display: grid; gap: 8px; justify-items: start; }
+  #signed-in button { background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+
+  .content { padding: 32px 36px 64px; max-width: 1180px; width: 100%; }
+  #main { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+  #main.waiting { opacity: .55; }
+  #message:empty { display: none; }
+  #message { padding: 10px 14px; border-radius: 8px; margin-bottom: 20px; background: var(--good-wash); color: var(--good); }
+  #message.bad, .alert { background: var(--bad-wash); color: var(--bad); }
+  .alert { padding: 10px 14px; border-radius: 8px; }
+
+  .button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  .button:hover { background: var(--hover); }
+  .button.main { background: var(--side); border-color: var(--side); color: #fff; font-weight: 600; }
+  .button.main:hover { filter: brightness(1.25); }
+  .button.risky { color: var(--bad); }
+  @media (prefers-color-scheme: dark) { .button.main { background: var(--gold); border-color: var(--gold); color: #15332b; } }
+  .choice { display: inline-flex; border: 1px solid var(--line); background: var(--card); border-radius: 9px; padding: 3px; }
+  .choice button { border: 0; background: none; border-radius: 6px; padding: 4px 12px; cursor: pointer; color: var(--quiet); }
+  .choice button[aria-pressed="true"] { background: var(--hover); color: var(--ink); font-weight: 600; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; min-width: 0; }
+  .card > .row:first-child { margin-bottom: 14px; }
+  .results { padding: 0; overflow: hidden; }
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+  .tile { text-align: left; background: none; border: 0; border-bottom: 3px solid transparent; cursor: pointer;
+          padding: 18px 20px 15px; display: grid; gap: 2px; align-content: start; }
+  .tile + .tile { border-left: 1px solid var(--line); }
+  .tile:hover { background: var(--hover); }
+  .tile:focus-visible { outline-offset: -3px; }
+  .tile[aria-pressed="true"] { border-bottom-color: var(--accent); }
+  .tile b { font-size: 26px; line-height: 1.25; font-weight: 650; letter-spacing: -.02em; }
+  .up { color: var(--good); } .down { color: var(--bad); }
+
+  .plot { padding: 18px 20px 12px; position: relative; }
+  .plot svg { display: block; width: 100%; overflow: visible; border-radius: 6px; }
+  .plot text { fill: var(--quiet); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .plot .grid { stroke: var(--line); } .plot .base { stroke: var(--quiet); opacity: .5; }
+  .plot .band { fill: transparent; } .plot .band.on { fill: var(--ink); opacity: .06; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .plot > .row { margin-bottom: 10px; }
+  .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+         box-shadow: 0 6px 20px rgb(0 0 0 / .14); padding: 8px 12px; font-size: 13px; white-space: nowrap; z-index: 2; }
+  .tip div { display: flex; align-items: center; gap: 7px; }
+
   .wide { overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; }
-  th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
-  th { font-weight: 600; } .n { text-align: right; font-variant-numeric: tabular-nums; }
-  footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); }
-  footer[hidden] { display: none; }
-  tr.sum td { font-weight: 600; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 14px 10px 0; border-top: 1px solid var(--line); }
+  th { border-top: 0; padding-top: 0; font-weight: 500; font-size: 13px; color: var(--quiet); white-space: nowrap; }
+  th:last-child, td:last-child { padding-right: 0; }
+  .n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.name { min-width: 190px; overflow-wrap: anywhere; }
+  .share { height: 4px; border-radius: 2px; background: var(--line); margin-top: 6px; max-width: 260px; }
+  .share i { display: block; height: 100%; border-radius: 2px; }
+  summary { cursor: pointer; font-weight: 600; } details[open] > summary { margin-bottom: 14px; }
+
+  .account { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+  .account > div:first-child { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+  .account .alert { flex-basis: 100%; }
+  .pill { font-size: 13px; padding: 2px 10px; border-radius: 99px; background: var(--hover); color: var(--quiet); }
+  .pill.ok { background: var(--good-wash); color: var(--good); } .pill.bad { background: var(--bad-wash); color: var(--bad); }
+  .manage { border-top: 1px solid var(--line); padding-top: 14px; } .manage summary { font-weight: 400; color: var(--quiet); }
+  .empty { padding: 48px 20px; text-align: center; display: grid; gap: 10px; justify-items: center; }
+  .empty p { max-width: 46ch; }
+  .empty input { width: 5em; text-align: center; padding: 7px; border: 1px solid var(--quiet); border-radius: 8px; background: var(--card); text-transform: uppercase; }
+
+  @media (max-width: 800px) {
+    .app { display: flex; flex-direction: column; }
+    .side { display: contents; }
+    .brand, nav { background: var(--side); color: var(--side-ink); }
+    .brand { padding: 14px 16px 8px; }
+    nav { display: flex; padding: 0 8px 10px; }
+    .content { padding: 22px 16px 32px; flex: 1; }
+    .foot { order: 3; margin: 0; padding: 16px; color: var(--quiet); }
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile { padding: 14px 16px 11px; } .tile b { font-size: 22px; }
+    .tile:nth-child(3) { border-left: 0; } .tile:nth-child(n+3) { border-top: 1px solid var(--line); }
+    .push { margin-left: 0; } .card .button.push { margin-left: auto; }
+    .plot { padding: 14px 16px 10px; } .card { padding: 16px; } .card.results { padding: 0; }
+  }
+  @media (pointer: coarse) { .button, .choice button { min-height: 40px; } }
 </style>
-<h1>Ad Bandit</h1>
-<p class="quiet">It only reads your accounts and cannot change or launch ads on them.</p>
-<p id="message" role="status"></p>
-<main id="main"></main>
-<footer id="footer" class="row quiet" hidden>
-  <form method="post" action="/sign-out"><button>Sign out</button></form>
-  <a href="/privacy">Privacy policy</a> <a href="/data-deletion">Delete your data</a>
-</footer>
+<div class="app">
+  <div class="side">
+    <div class="brand">
+      <svg viewBox="170 366 684 316" aria-hidden="true"><path fill-rule="evenodd" d="M172 430c90-84 250-80 340-20 90-60 250-64 340 20 8 140-70 250-170 250-80 0-120-60-170-80-50 20-90 80-170 80-100 0-178-110-170-250zm102 85a78 56 0 1 0 156 0 78 56 0 1 0-156 0zm320 0a78 56 0 1 0 156 0 78 56 0 1 0-156 0z"/></svg>
+      Ad Bandit
+    </div>
+    <nav aria-label="Pages" id="nav"><a href="#overview">Overview</a><a href="#accounts">Ad accounts</a></nav>
+    <div class="foot">
+      <p>Read only. Ad Bandit cannot change or launch your ads.</p>
+      <div id="signed-in" hidden>
+        <a href="/privacy">Privacy policy</a> <a href="/data-deletion">Delete your data</a>
+        <form method="post" action="/sign-out"><button>Sign out</button></form>
+      </div>
+    </div>
+  </div>
+  <div class="content">
+    <p id="message" role="status"></p>
+    <main id="main"></main>
+  </div>
+</div>
 <script>
 const main = document.getElementById("main"), message = document.getElementById("message");
+const nav = document.getElementById("nav");
 const hosted = document.documentElement.dataset.signIn === "password";
-let token, shop;
+const NETWORKS = { google: "Google Ads", meta: "Meta", simulated: "Simulated" };
+// The first import reads 90 days, so only shorter periods have an earlier one to compare with.
+const PERIODS = [7, 30, 90], COMPARED = 30;
+let token, shop, accounts = [], connections = [], audit = [];
+let days = 30, metric = "spend_micros", current, before, asked = 0;
 
 // Names come from the ad networks, so text is always set as text and never as HTML.
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+function draw(tag, attributes = {}, ...children) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
   node.append(...children);
   return node;
 }
@@ -52,123 +180,355 @@ async function api(method, path, body) {
   return data;
 }
 const act = (work) => async () => { try { await work(); } catch (e) { say(e.message, true); } };
-const money = (micros) => new Intl.NumberFormat(undefined, { style: "currency", currency: shop.currency }).format(micros / 1e6);
-const count = (n) => new Intl.NumberFormat().format(n);
-const networkName = (n) => ({ google: "Google Ads", meta: "Meta" })[n] ?? n;
+const button = (text, work, look = "") => el("button", { className: `button ${look}`, onclick: act(work) }, text);
+const networkName = (n) => NETWORKS[n] ?? n;
+const colour = (n) => `var(--${n in NETWORKS ? n : "simulated"})`;
+const key = (network) => { const k = el("span", { className: "key" }); k.style.background = colour(network); return k; };
+
+const money = (micros, options) => new Intl.NumberFormat(undefined, { style: "currency", currency: shop.currency, ...options }).format(micros / 1e6);
+const count = (n, options = { maximumFractionDigits: 1 }) => new Intl.NumberFormat(undefined, options).format(n);
+const percent = (n) => new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 }).format(n);
+const ratio = (a, b, show) => b ? show(a / b) : "–";
+const METRICS = {
+  spend_micros: { label: "Spend", show: money, note: (r) => `${money(r.spend_micros / days)} a day` },
+  impressions: { label: "Impressions", show: count, note: (r) => `${ratio(r.clicks, r.impressions, percent)} clicked` },
+  clicks: { label: "Clicks", show: count, note: (r) => `${ratio(r.spend_micros, r.clicks, money)} each` },
+  conversions: { label: "Conversions", show: count, note: (r) => `${ratio(r.spend_micros, r.conversions, money)} each` },
+};
+
 function day(offset) {
   const d = new Date(); d.setDate(d.getDate() + offset);
   return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 }
+const dayName = (iso, options = { month: "short", day: "numeric" }) => new Date(`${iso}T12:00`).toLocaleDateString(undefined, options);
+function ago(time) {
+  const minutes = Math.max(0, Math.round((Date.now() - new Date(time)) / 60000));
+  if (minutes < 1) return "just now";
+  const [n, unit] = minutes < 60 ? [minutes, "minute"] : minutes < 2880 ? [Math.round(minutes / 60), "hour"] : [Math.round(minutes / 1440), "day"];
+  return new Intl.RelativeTimeFormat(undefined, { numeric: "always" }).format(-n, unit);
+}
 function table(heads, rows) {
-  const cell = (tag, value, i) => el(tag, { className: heads[i][1] ? "n" : "" }, value);
-  const body = rows.map((r) => el("tr", { className: r.sum ? "sum" : "" }, ...r.cells.map((c, i) => cell("td", c, i))));
+  const cell = (tag, value, i) => el(tag, { className: heads[i][1] }, value);
   return el("div", { className: "wide" }, el("table", {},
-    el("thead", {}, el("tr", {}, ...heads.map((h, i) => cell("th", h[0], i)))), el("tbody", {}, ...body)));
+    el("thead", {}, el("tr", {}, ...heads.map((h, i) => cell("th", h[0], i)))),
+    el("tbody", {}, ...rows.map((r) => el("tr", {}, ...r.map((c, i) => cell("td", c, i)))))));
 }
 
-function firstRun() {
-  const currency = el("input", { value: "USD", maxLength: 3, size: 4, id: "currency" });
-  const start = el("button", { onclick: act(async () => {
-    // The smallest possible limits: this page is for reading results, not for launching.
-    await api("POST", "/workspaces", { name: "My business", currency: currency.value.trim().toUpperCase(),
-      monthly_cap_micros: 1, campaign_daily_cap_micros: 1 });
-    await load();
-  }) }, "Continue");
-  main.replaceChildren(el("h2", {}, "Which currency do your ad accounts use?"),
-    el("p", { className: "quiet" }, "Accounts in another currency are listed but not read."),
-    el("div", { className: "row" }, el("label", { htmlFor: "currency" }, "Currency code"), currency, start));
+// --- Accounts and connections ---
+
+const isLive = (c) => c.status !== "disconnected";
+const isConnected = (a) => connections.some((c) => c.id === a.connection_id && c.status === "connected");
+function problem(a) {
+  const event = audit.find((e) => e.action === "results.sync_failed" && e.subject === a.id);
+  return event && (!a.last_synced_at || event.created_at > a.last_synced_at) ? event.data.error : "";
+}
+async function refresh() {
+  [connections, accounts, audit] = await Promise.all(
+    ["connections", "ad-accounts", "audit"].map((p) => api("GET", `${shop.path}/${p}`)));
 }
 
-function connect(network, again) {
-  return el("button", { onclick: act(async () => {
+// Follows one read, so nobody has to reload the page to see it finish.
+const lastRead = (a) => [a.last_synced_at, problem(a)].join();
+async function follow(id, old) {
+  for (let i = 0; i < 24; i++) {
+    await new Promise((done) => setTimeout(done, 5000));
+    await refresh();
+    const a = accounts.find((a) => a.id === id);
+    if (!a?.syncing || !isConnected(a)) return;
+    if (lastRead(a) !== old) {
+      say(problem(a) ? `${a.name} could not be read. ${problem(a)}` : `${a.name} is up to date.`, Boolean(problem(a)));
+      await loadReport(); show(); return;
+    }
+  }
+  say("This is taking longer than usual. The results will appear here when they are ready.");
+}
+async function setReading(a, syncing) {
+  const old = lastRead(a);
+  await api("PUT", `${shop.path}/ad-accounts/${a.id}`, { syncing });
+  say(syncing ? `Reading ${a.name}. This usually takes under a minute.` : `${a.name} will not be read any more.`);
+  await refresh(); show();
+  if (syncing) act(() => follow(a.id, old))();
+}
+
+function connect(network, again, look) {
+  return button(again ? "Connect again" : `Connect ${networkName(network)}`, async () => {
     location.href = (await api("POST", `${shop.path}/connections/${network}/start`)).url;
-  }) }, `${again ? "Connect again:" : "Connect"} ${networkName(network)}`);
+  }, look);
 }
-
 // Asks again on the button itself, because a deletion cannot be undone.
 function remove(connection, deleteData) {
   const name = networkName(connection.network);
-  const label = deleteData ? `Disconnect ${name} and delete data` : `Disconnect ${name}`;
+  const label = !deleteData ? `Disconnect ${name}` : isLive(connection) ? `Disconnect ${name} and delete data` : `Delete ${name} data`;
   let sure = false;
-  const button = el("button", { onclick: act(async () => {
-    if (!sure) { sure = true; button.textContent = `Really? ${label}`; return; }
+  const b = button(label, async () => {
+    if (!sure) { sure = true; b.textContent = `Really? ${label}`; return; }
     await api("DELETE", `${shop.path}/connections/${connection.id}?delete_data=${deleteData}`);
     say(deleteData ? `${name} is disconnected and its data is deleted.` : `${name} is disconnected. Its results are kept.`);
-    await load();
-  }) }, label);
-  return button;
+    await refresh(); await loadReport(); show();
+  }, "risky");
+  return b;
 }
 
-async function showReport(box, days) {
-  const until = day(-1), since = day(-days);
-  const report = await api("GET", `${shop.path}/report?since=${since}&until=${until}`);
-  const numbers = (r) => [money(r.spend_micros), count(r.impressions), count(r.clicks), count(r.conversions), money(r.conversion_value_micros)];
-  const heads = [["Spend", 1], ["Impressions", 1], ["Clicks", 1], ["Conversions", 1], ["Conversion value", 1]];
-  box.replaceChildren(el("p", { className: "quiet" }, `${since} to ${until}. Today is left out because it is still changing.`));
-  if (!report.campaigns.length) { box.append(el("p", {}, "No results in this period.")); return; }
-  for (const n of report.networks) {
-    const rows = report.campaigns.filter((c) => c.network === n.network).sort((a, b) => b.spend_micros - a.spend_micros);
-    box.append(el("h2", {}, networkName(n.network)), table([["Campaign"], ["Account"], ...heads], [
-      { cells: ["All campaigns", "", ...numbers(n)], sum: true },
-      ...rows.map((r) => ({ cells: [r.name, r.account, ...numbers(r)] })) ]));
+function accountRow(a) {
+  const connected = isConnected(a), failed = connected && a.syncing && problem(a);
+  const [text, look] = !connected ? ["Not connected", ""] : failed ? ["Could not be read", "bad"]
+    : a.network === "simulated" ? ["Connected", "ok"] : !a.syncing ? ["Not read", ""]
+    : a.last_synced_at ? [`Read ${ago(a.last_synced_at)}`, "ok"] : ["Waiting for its first read", ""];
+  const row = el("div", { className: "account" },
+    el("div", {}, el("strong", {}, a.name), el("p", { className: "quiet small" }, `${a.external_id} · ${a.currency}`)),
+    el("span", { className: `pill ${look}` }, text));
+  if (connected && a.network !== "simulated") {
+    const actions = el("div", { className: "row" });
+    if (a.currency !== shop.currency) actions.append(el("span", { className: "quiet small" }, `Only ${shop.currency} accounts can be read`));
+    else actions.append(button(a.syncing ? "Read now" : "Read this account", () => setReading(a, true)));
+    if (a.syncing) actions.append(button("Stop reading", () => setReading(a, false)));
+    row.append(actions);
   }
-  if (report.networks.length > 1) box.append(el("p", {}, `Together: ${money(report.total.spend_micros)} spent. Both networks can claim the same sale, so conversions may overlap.`));
-  box.append(el("h2", {}, "By day"), table([["Day"], ["Network"], ...heads],
-    report.days.slice().reverse().map((d) => ({ cells: [d.day, networkName(d.network), ...numbers(d)] }))));
+  if (failed) row.append(el("p", { className: "alert small" }, failed));
+  return row;
+}
+function networkCard(network) {
+  const mine = connections.filter((c) => c.network === network), live = mine.filter(isLive);
+  const rows = accounts.filter((a) => a.network === network);
+  const head = el("div", { className: "row" }, key(network), el("h2", {}, networkName(network)));
+  const card = el("section", { className: "card" }, head);
+  if (network !== "simulated") {
+    const action = connect(network, live.length > 0, live.length ? "" : "main");
+    action.classList.add("push");
+    head.append(action);
+  }
+  if (live.some((c) => c.status === "needs_reconnect")) card.append(el("p", { className: "alert" }, "This sign-in has ended. Connect it again to keep reading results."));
+  if (rows.length) card.append(...rows.map(accountRow));
+  else card.append(el("p", { className: "quiet" }, `Sign in at ${networkName(network)} and choose what Ad Bandit may read. It never sees your password.`));
+  const removable = network === "simulated" ? [] : mine.filter((c) => isLive(c) || rows.some((a) => a.connection_id === c.id));
+  if (removable.length) {
+    card.append(el("details", { className: "manage" }, el("summary", {}, "Disconnect or delete data"),
+      el("div", { className: "row" }, ...removable.flatMap((c) => [...(isLive(c) ? [remove(c, false)] : []), remove(c, true)]))));
+  }
+  return card;
+}
+function accountsPage() {
+  const shown = Object.keys(NETWORKS).filter((n) => n !== "simulated" || accounts.some((a) => a.network === n));
+  main.replaceChildren(el("h1", {}, "Ad accounts"), ...shown.map(networkCard));
 }
 
+// --- Overview ---
+
+async function loadReport() {
+  const mine = ++asked;
+  const get = (since, until) => api("GET", `${shop.path}/report?since=${day(since)}&until=${day(until)}`);
+  const found = await Promise.all([get(-days, -1), days <= COMPARED ? get(-2 * days, -days - 1) : null]);
+  if (mine === asked) [current, before] = found;
+}
+
+function change(name) {
+  if (!before) return "";
+  const now = current.total[name], was = before.total[name];
+  if (!was) return "";
+  const moved = now / was - 1, up = moved > 0;
+  const look = Math.abs(moved) < .0005 || name === "spend_micros" ? "quiet" : up ? "up" : "down";
+  const text = Math.abs(moved) < .0005 ? "No change" : `${up ? "▲" : "▼"} ${percent(Math.abs(moved))}`;
+  return el("span", { className: `small ${look}`, title: `${METRICS[name].show(was)} in the ${days} days before` }, text);
+}
+function tiles() {
+  return el("div", { className: "tiles", role: "group", ariaLabel: "Choose what the chart shows" },
+    ...Object.entries(METRICS).map(([name, m]) => {
+      const tile = el("button", { className: "tile", ariaPressed: String(metric === name), onclick: () => {
+        metric = name; show(); main.querySelector('.tile[aria-pressed="true"]').focus();
+      } }, el("span", { className: "quiet" }, m.label), el("b", {}, m.show(current.total[name])),
+        el("span", { className: "row small quiet" }, m.note(current.total), change(name)));
+      return tile;
+    }));
+}
+
+function scale(highest, whole) {
+  const rough = (highest || (whole ? 1 : 1e6)) / 4, power = 10 ** Math.floor(Math.log10(rough));
+  let step = [1, 2, 2.5, 5, 10].map((n) => n * power).find((s) => s >= rough * .999);
+  if (whole) step = Math.max(1, Math.ceil(step));
+  return Array.from({ length: Math.max(1, Math.ceil((highest / step) * .999)) + 1 }, (_, i) => i * step);
+}
+
+// One column a day, with a part for each network.
+function chart(box) {
+  const { show: format, label } = METRICS[metric], isMoney = metric === "spend_micros";
+  const networks = current.networks.map((n) => n.network);
+  const dates = Array.from({ length: days }, (_, i) => day(i - days));
+  const values = new Map(current.days.map((d) => [`${d.day} ${d.network}`, d[metric]]));
+  const value = (date, network) => values.get(`${date} ${network}`) ?? 0;
+  const total = (date) => networks.reduce((sum, n) => sum + value(date, n), 0);
+  const ticks = scale(Math.max(...dates.map(total)), !isMoney), highest = ticks.at(-1);
+  const short = (v) => isMoney ? money(v, { notation: highest >= 1e10 ? "compact" : "standard", minimumFractionDigits: 0, maximumFractionDigits: ticks[1] % 1e6 && highest < 1e10 ? 2 : 1 })
+    : count(v, { notation: highest >= 1e4 ? "compact" : "standard" });
+
+  const width = box.clientWidth - 2 * parseFloat(getComputedStyle(box).paddingLeft), height = 240;
+  const left = Math.max(...ticks.map((t) => short(t).length)) * 7 + 10, top = 8, bottom = height - 26;
+  const slot = (width - left) / days, thick = Math.max(1, Math.min(24, slot - Math.max(1, slot * .25)));
+  const y = (v) => bottom - (v / highest) * (bottom - top);
+  const svg = draw("svg", { height, viewBox: `0 0 ${width} ${height}`, tabindex: 0, role: "img",
+    "aria-label": `${label} by day. Use the left and right arrow keys to read each day. The same numbers are in the table at the end of the page.` });
+  for (const t of ticks) {
+    svg.append(draw("line", { class: t ? "grid" : "base", x1: left, x2: width, y1: y(t), y2: y(t) }),
+      draw("text", { x: left - 8, y: y(t) + 4, "text-anchor": "end" }, short(t)));
+  }
+  const every = Math.ceil(days / Math.max(2, Math.min(7, Math.floor((width - left) / 75))));
+  const bands = dates.map((date, i) => {
+    const x = left + i * slot, band = draw("rect", { class: "band", x, y: top, width: slot, height: bottom - top });
+    svg.append(band);
+    let from = bottom;
+    const parts = networks.filter((n) => value(date, n) > 0);
+    parts.forEach((n, p) => {
+      const tall = Math.max(1, (value(date, n) / highest) * (bottom - top)), x0 = x + (slot - thick) / 2, last = p === parts.length - 1;
+      const end = from - tall, start = from - (p && tall > 3 ? 2 : 0), r = last ? Math.min(4, thick / 2, start - end) : 0;
+      svg.append(draw("path", { fill: colour(n), "pointer-events": "none",
+        d: `M${x0} ${start}V${end + r}q0 ${-r} ${r} ${-r}H${x0 + thick - r}q${r} 0 ${r} ${r}V${start}z` }));
+      from = end;
+    });
+    if ((days - 1 - i) % every === 0) {
+      const middle = x + slot / 2, edge = middle + 22 > width;
+      svg.append(draw("text", { x: edge ? width : middle, y: height - 6, "text-anchor": edge ? "end" : "middle" }, dayName(date)));
+    }
+    return band;
+  });
+
+  const tip = el("div", { className: "tip", hidden: true, role: "status" });
+  let at = -1;
+  function point(i) {
+    bands[at]?.classList.remove("on");
+    at = i; tip.hidden = i < 0;
+    if (i < 0) return;
+    bands[i].classList.add("on");
+    const lines = networks.map((n) => el("div", {}, key(n), el("strong", {}, format(value(dates[i], n))), el("span", { className: "quiet" }, networkName(n))));
+    tip.replaceChildren(el("span", { className: "quiet" }, dayName(dates[i], { weekday: "short", month: "short", day: "numeric" })), ...lines);
+    if (networks.length > 1) tip.append(el("div", {}, el("strong", {}, format(total(dates[i]))), el("span", { className: "quiet" }, "together")));
+    const middle = parseFloat(getComputedStyle(box).paddingLeft) + left + (i + .5) * slot;
+    tip.style.left = `${Math.max(4, Math.min(box.clientWidth - tip.offsetWidth - 4, middle < box.clientWidth / 2 ? middle + 14 : middle - tip.offsetWidth - 14))}px`;
+    tip.style.top = "26px";
+  }
+  svg.addEventListener("pointermove", (e) => {
+    const i = Math.floor((e.clientX - svg.getBoundingClientRect().left - left) / slot);
+    point(i >= 0 && i < days ? i : -1);
+  });
+  svg.addEventListener("pointerleave", () => point(-1));
+  svg.addEventListener("blur", () => point(-1));
+  svg.addEventListener("keydown", (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+    if (step) { e.preventDefault(); point(at < 0 ? days - 1 : Math.max(0, Math.min(days - 1, at + step))); }
+    if (e.key === "Escape") point(-1);
+  });
+  const legend = networks.length > 1 ? [el("div", { className: "row small quiet" },
+    ...networks.map((n) => el("span", { className: "row" }, key(n), networkName(n))))] : [];
+  box.replaceChildren(...legend, svg, tip);
+}
+
+function campaigns(n) {
+  const rows = current.campaigns.filter((c) => c.network === n.network).sort((a, b) => b.spend_micros - a.spend_micros);
+  const many = new Set(rows.map((r) => r.account)).size > 1, worth = rows.some((r) => r.conversion_value_micros);
+  const heads = [["Campaign", "name"], ["Spend", "n"], ["Clicks", "n"], ["Click rate", "n"], ["Cost per click", "n"], ["Conversions", "n"],
+    ...(worth ? [["Conversion value", "n"]] : [])];
+  return el("section", { className: "card" },
+    el("div", { className: "row" }, key(n.network), el("h2", {}, `${networkName(n.network)} campaigns`),
+      el("span", { className: "quiet small push" }, `${money(n.spend_micros)} spent · ${count(n.clicks)} clicks · ${count(n.conversions)} conversions`)),
+    table(heads, rows.map((r) => {
+      const part = el("i"), share = n.spend_micros ? r.spend_micros / n.spend_micros : 0;
+      part.style.width = `${share * 100}%`; part.style.background = colour(n.network);
+      const name = el("div", {}, r.name, ...(many ? [el("p", { className: "quiet small" }, r.account)] : []),
+        el("div", { className: "share", title: `${percent(share)} of ${networkName(n.network)} spend` }, part));
+      return [name, money(r.spend_micros), count(r.clicks), ratio(r.clicks, r.impressions, percent), ratio(r.spend_micros, r.clicks, money),
+        count(r.conversions), ...(worth ? [money(r.conversion_value_micros)] : [])];
+    })));
+}
+function byDay() {
+  return el("details", { className: "card" }, el("summary", {}, "Numbers by day"),
+    table([["Day", ""], ["Network", ""], ["Spend", "n"], ["Impressions", "n"], ["Clicks", "n"], ["Conversions", "n"], ["Conversion value", "n"]],
+      current.days.slice().reverse().map((d) => [dayName(d.day), networkName(d.network), money(d.spend_micros), count(d.impressions),
+        count(d.clicks), count(d.conversions), money(d.conversion_value_micros)])));
+}
+
+function overviewPage() {
+  const connectFirst = !accounts.length;
+  const read = accounts.filter((a) => a.syncing && a.last_synced_at).map((a) => a.last_synced_at).sort();
+  const period = el("div", { className: "choice push", role: "group", ariaLabel: "Period" }, ...PERIODS.map((d) =>
+    el("button", { ariaPressed: String(d === days), onclick: act(async () => {
+      days = d;
+      for (const b of period.children) b.ariaPressed = String(b.textContent === `${d} days`);
+      main.classList.add("waiting");
+      try { await loadReport(); } finally { main.classList.remove("waiting"); }
+      show();
+    }) }, `${d} days`)));
+  const range = `${dayName(day(-days))} to ${dayName(day(-1))}${before ? `, compared with the ${days} days before` : ""}`;
+  const head = el("div", { className: "row" }, el("div", {}, el("h1", {}, "Overview"),
+    el("p", { className: "quiet" }, connectFirst ? "Your ads in one place" : range)));
+  if (!connectFirst) head.append(period);
+  const broken = connections.filter((c) => c.status === "needs_reconnect");
+  const unread = accounts.filter((a) => a.syncing && isConnected(a) && problem(a));
+  const alerts = [...broken.map((c) => `The ${networkName(c.network)} sign-in has ended. `), ...unread.map((a) => `${a.name} could not be read. `)]
+    .map((text) => el("p", { className: "alert" }, text, el("a", { href: "#accounts" }, "See ad accounts")));
+  main.replaceChildren(head, ...alerts);
+
+  if (connectFirst) {
+    main.append(el("section", { className: "card empty" }, el("h2", {}, "Connect your first ad account"),
+      el("p", { className: "quiet" }, "You sign in at Google or Meta. Ad Bandit then reads your campaigns and their daily results."),
+      el("div", { className: "row" }, connect("google", false, "main"), connect("meta", false, "main"))));
+    return;
+  }
+  if (!current.campaigns.length) {
+    const waiting = accounts.some((a) => a.syncing && isConnected(a) && !a.last_synced_at);
+    main.append(el("section", { className: "card empty" }, el("h2", {}, waiting ? "Reading your accounts" : `No results in the last ${days} days`),
+      el("p", { className: "quiet" }, waiting ? "The first read can take a few minutes." : "Try a longer period, or check which accounts are being read."),
+      waiting ? button("Check again", async () => { await refresh(); await loadReport(); show(); }) : el("a", { href: "#accounts" }, "See ad accounts")));
+    return;
+  }
+  const plot = el("div", { className: "plot" });
+  main.append(el("section", { className: "card results" }, tiles(), plot), ...current.networks.map(campaigns), byDay(),
+    el("p", { className: "quiet small" }, [read.length ? `Last read ${ago(read[0])}.` : "", "Today is left out because its numbers are still changing.",
+      current.networks.length > 1 ? "Both networks can claim the same sale, so conversions may overlap." : ""].filter(Boolean).join(" ")));
+  chart(plot);
+}
+
+// --- The page itself ---
+
+function firstRun() {
+  nav.hidden = true;
+  const currency = el("input", { value: "USD", maxLength: 3, id: "currency" });
+  main.replaceChildren(el("h1", {}, "Welcome to Ad Bandit"), el("section", { className: "card empty" },
+    el("label", { htmlFor: "currency" }, el("h2", {}, "Which currency do your ad accounts use?")),
+    el("p", { className: "quiet" }, "Use its three-letter code. Accounts in another currency are listed but not read."), currency,
+    button("Continue", async () => {
+      // The smallest possible limits: this page is for reading results, not for launching.
+      await api("POST", "/workspaces", { name: "My business", currency: currency.value.trim().toUpperCase(),
+        monthly_cap_micros: 1, campaign_daily_cap_micros: 1 });
+      await load();
+    }, "main")));
+}
+function show() {
+  const page = location.hash === "#accounts" ? "accounts" : "overview";
+  nav.hidden = false;
+  for (const a of nav.children) {
+    if (a.hash === `#${page}`) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  }
+  if (page === "accounts") accountsPage(); else overviewPage();
+}
 async function load() {
   if (!hosted) token = (await (await fetch("/local/token")).json()).token;
   [shop] = await api("GET", "/workspaces");
   if (!shop) return firstRun();
   shop.path = `/workspaces/${shop.id}`;
-  const [connections, accounts, audit] = await Promise.all(
-    ["connections", "ad-accounts", "audit"].map((p) => api("GET", `${shop.path}/${p}`)));
-  const live = connections.filter((c) => c.status !== "disconnected");
-  const broken = live.filter((c) => c.status === "needs_reconnect");
-
-  const rows = accounts.map((a) => {
-    const problem = audit.find((e) => e.action === "results.sync_failed" && e.subject === a.id);
-    const failed = problem && (!a.last_synced_at || problem.created_at > a.last_synced_at);
-    const connected = live.some((c) => c.id === a.connection_id && c.status === "connected");
-    const state = !connected ? "Not connected"
-      : !a.syncing ? "Not read"
-      : failed ? el("span", { className: "bad" }, problem.data.error)
-      : a.last_synced_at ? `Read ${new Date(a.last_synced_at).toLocaleString()}` : "Reading now. Refresh in a minute.";
-    const set = (syncing) => act(async () => {
-      await api("PUT", `${shop.path}/ad-accounts/${a.id}`, { syncing });
-      say(syncing ? "Reading now. Refresh the page in a minute." : "This account will not be read."); await load();
-    });
-    const buttons = el("div", { className: "row" });
-    if (connected) {
-      buttons.append(el("button", { onclick: set(true) }, a.syncing ? "Read now" : "Read this account"));
-      if (a.syncing) buttons.append(el("button", { onclick: set(false) }, "Stop"));
-    }
-    return { cells: [networkName(a.network), a.name, a.external_id, a.currency, state, buttons] };
-  });
-  const box = el("div"), choose = el("select", { id: "days" },
-    ...[7, 30, 90].map((d) => el("option", { value: d }, `Last ${d} days`)));
-  choose.onchange = act(() => showReport(box, Number(choose.value)));
-  main.replaceChildren(el("h2", {}, "Ad accounts"));
-  for (const c of broken) main.append(el("p", { className: "bad" }, `The ${networkName(c.network)} sign-in has ended. Connect it again below.`));
-  if (rows.length) main.append(table([["Network"], ["Name"], ["ID"], ["Currency"], ["Status"], [""]], rows));
-  else main.append(el("p", {}, "No accounts yet. Connect a network to start."));
-  main.append(el("p", { className: "row" }, ...["google", "meta"].map((n) => connect(n, live.some((c) => c.network === n)))));
-  for (const c of connections.filter((c) => c.network !== "simulated" && (live.includes(c) || accounts.some((a) => a.connection_id === c.id)))) {
-    main.append(el("p", { className: "row" }, ...(live.includes(c) ? [remove(c, false)] : []), remove(c, true)));
-  }
-  if (rows.length) {
-    main.append(el("h2", {}, "Results"), el("div", { className: "row" }, el("label", { htmlFor: "days" }, "Period"), choose), box);
-    await showReport(box, 7);
-  }
+  await Promise.all([refresh(), loadReport()]);
+  show();
 }
 
 const back = new URLSearchParams(location.search);
 if (location.pathname === "/connected") {
   say(back.get("message") ?? "", back.get("ok") !== "1");
-  history.replaceState(null, "", "/");
+  history.replaceState(null, "", "/#accounts");
 }
-document.getElementById("footer").hidden = !hosted;
+document.getElementById("signed-in").hidden = !hosted;
+addEventListener("hashchange", () => { if (shop) { say(""); show(); scrollTo(0, 0); } });
+let wide = innerWidth;
+addEventListener("resize", () => {
+  const plot = main.querySelector(".plot");
+  if (plot && wide !== innerWidth) { wide = innerWidth; chart(plot); }
+});
 act(load)();
 </script>
 </html>
