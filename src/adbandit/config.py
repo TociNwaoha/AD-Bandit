@@ -14,12 +14,17 @@ class Settings(BaseSettings):
     # Comma-separated Fernet keys. The first encrypts; all of them can decrypt, so keys can rotate.
     token_keys: str = ""
 
-    # Hosted sign-in service. Access tokens are checked against its published keys.
+    # Optional hosted sign-in service, for API clients. Access tokens are checked against its
+    # published keys.
     auth_jwks_url: str = ""
     auth_issuer: str = ""
     auth_audience: str = "adbandit"
     # Development only: accept tokens signed with this shared secret.
     auth_dev_secret: str = ""
+
+    # Who runs this site and how to reach them. Shown in the privacy policy.
+    operator_name: str = ""
+    contact_email: str = ""
 
     enable_simulated_network: bool = True
 
@@ -50,8 +55,10 @@ class Settings(BaseSettings):
             problems = []
             if not self.token_keys:
                 problems.append("ADBANDIT_TOKEN_KEYS is required")
-            if not (self.auth_jwks_url and self.auth_issuer):
-                problems.append("ADBANDIT_AUTH_JWKS_URL and ADBANDIT_AUTH_ISSUER are required")
+            if bool(self.auth_jwks_url) != bool(self.auth_issuer):
+                problems.append("set both ADBANDIT_AUTH_JWKS_URL and ADBANDIT_AUTH_ISSUER, or none")
+            if not (self.operator_name and self.contact_email):
+                problems.append("ADBANDIT_OPERATOR_NAME and ADBANDIT_CONTACT_EMAIL are required")
             if self.auth_dev_secret:
                 problems.append("ADBANDIT_AUTH_DEV_SECRET must not be set")
             if self.enable_simulated_network:

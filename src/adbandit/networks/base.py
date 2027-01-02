@@ -85,6 +85,8 @@ class MetricRow:
 class SignIn:
     token: str = field(repr=False)
     expires_at: datetime | None = None
+    # Who signed in, where the network can later ask for that person's data to be deleted.
+    user_id: str | None = None
 
 
 @dataclass(frozen=True)

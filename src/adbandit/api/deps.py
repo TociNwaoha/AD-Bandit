@@ -1,15 +1,18 @@
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from adbandit.auth import find_or_create_user, read_token
+from adbandit.config import get_settings
 from adbandit.db import get_engine, set_context
 from adbandit.models import Membership, Role, User
+from adbandit.passwords import session_user
 
 RANK = [Role.VIEWER, Role.EDITOR, Role.ADMIN, Role.OWNER]
 
@@ -23,8 +26,36 @@ def get_session() -> Iterator[Session]:
 Db = Annotated[Session, Depends(get_session)]
 
 
-def get_user(session: Db, claims: Annotated[dict[str, Any], Depends(read_token)]) -> User:
-    user = find_or_create_user(session, claims)
+_bearer = HTTPBearer(auto_error=False)
+
+
+def session_cookie() -> str:
+    # Browsers only accept the __Host- prefix on a secure cookie that no other subdomain can set.
+    secure = get_settings().public_url.startswith("https://")
+    return "__Host-adbandit" if secure else "adbandit"
+
+
+def check_origin(request: Request) -> None:
+    """Refuse a change sent by another website, since browsers attach the cookie to those too."""
+    if request.headers.get("origin") != get_settings().public_url.rstrip("/"):
+        raise HTTPException(403, "this request came from another website")
+
+
+def get_user(
+    request: Request,
+    session: Db,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+) -> User:
+    cookie = request.cookies.get(session_cookie())
+    if credentials is None and cookie:
+        if request.method not in ("GET", "HEAD"):
+            check_origin(request)
+        signed_in = session_user(session, cookie)
+        if signed_in is None:
+            raise HTTPException(401, "sign in first")
+        user = signed_in
+    else:
+        user = find_or_create_user(session, read_token(credentials))
     session.commit()
     set_context(session, user_id=user.id)
     return user

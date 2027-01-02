@@ -1,5 +1,6 @@
 <!doctype html>
-<html lang="en">
+<!-- Served by local.py without a password, and by web.py to people who signed in. -->
+<html lang="en" data-sign-in="local">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ad Bandit</title>
@@ -16,14 +17,21 @@
   table { border-collapse: collapse; width: 100%; }
   th, td { text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
   th { font-weight: 600; } .n { text-align: right; font-variant-numeric: tabular-nums; }
+  footer { margin-top: 48px; padding-top: 16px; border-top: 1px solid var(--line); }
+  footer[hidden] { display: none; }
   tr.sum td { font-weight: 600; }
 </style>
 <h1>Ad Bandit</h1>
-<p class="quiet">Running on this computer. It only reads your accounts and cannot change or launch ads on them.</p>
+<p class="quiet">It only reads your accounts and cannot change or launch ads on them.</p>
 <p id="message" role="status"></p>
 <main id="main"></main>
+<footer id="footer" class="row quiet" hidden>
+  <form method="post" action="/sign-out"><button>Sign out</button></form>
+  <a href="/privacy">Privacy policy</a> <a href="/data-deletion">Delete your data</a>
+</footer>
 <script>
 const main = document.getElementById("main"), message = document.getElementById("message");
+const hosted = document.documentElement.dataset.signIn === "password";
 let token, shop;
 
 // Names come from the ad networks, so text is always set as text and never as HTML.
@@ -35,10 +43,10 @@ function el(tag, props = {}, ...children) {
 function say(text, bad = false) { message.textContent = text; message.className = bad ? "bad" : ""; }
 
 async function api(method, path, body) {
-  const response = await fetch("/v1" + path, {
-    method, body: body && JSON.stringify(body),
-    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-  });
+  const headers = { "Content-Type": "application/json" };
+  if (!hosted) headers.Authorization = "Bearer " + token;
+  const response = await fetch("/v1" + path, { method, headers, body: body && JSON.stringify(body) });
+  if (hosted && response.status === 401) { location.href = "/sign-in"; throw new Error("Please sign in again."); }
   const data = response.status === 204 ? null : await response.json();
   if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail));
   return data;
@@ -77,6 +85,20 @@ function connect(network, again) {
   }) }, `${again ? "Connect again:" : "Connect"} ${networkName(network)}`);
 }
 
+// Asks again on the button itself, because a deletion cannot be undone.
+function remove(connection, deleteData) {
+  const name = networkName(connection.network);
+  const label = deleteData ? `Disconnect ${name} and delete data` : `Disconnect ${name}`;
+  let sure = false;
+  const button = el("button", { onclick: act(async () => {
+    if (!sure) { sure = true; button.textContent = `Really? ${label}`; return; }
+    await api("DELETE", `${shop.path}/connections/${connection.id}?delete_data=${deleteData}`);
+    say(deleteData ? `${name} is disconnected and its data is deleted.` : `${name} is disconnected. Its results are kept.`);
+    await load();
+  }) }, label);
+  return button;
+}
+
 async function showReport(box, days) {
   const until = day(-1), since = day(-days);
   const report = await api("GET", `${shop.path}/report?since=${since}&until=${until}`);
@@ -96,7 +118,7 @@ async function showReport(box, days) {
 }
 
 async function load() {
-  token = (await (await fetch("/local/token")).json()).token;
+  if (!hosted) token = (await (await fetch("/local/token")).json()).token;
   [shop] = await api("GET", "/workspaces");
   if (!shop) return firstRun();
   shop.path = `/workspaces/${shop.id}`;
@@ -132,6 +154,9 @@ async function load() {
   if (rows.length) main.append(table([["Network"], ["Name"], ["ID"], ["Currency"], ["Status"], [""]], rows));
   else main.append(el("p", {}, "No accounts yet. Connect a network to start."));
   main.append(el("p", { className: "row" }, ...["google", "meta"].map((n) => connect(n, live.some((c) => c.network === n)))));
+  for (const c of connections.filter((c) => c.network !== "simulated" && (live.includes(c) || accounts.some((a) => a.connection_id === c.id)))) {
+    main.append(el("p", { className: "row" }, ...(live.includes(c) ? [remove(c, false)] : []), remove(c, true)));
+  }
   if (rows.length) {
     main.append(el("h2", {}, "Results"), el("div", { className: "row" }, el("label", { htmlFor: "days" }, "Period"), choose), box);
     await showReport(box, 7);
@@ -143,6 +168,7 @@ if (location.pathname === "/connected") {
   say(back.get("message") ?? "", back.get("ok") !== "1");
   history.replaceState(null, "", "/");
 }
+document.getElementById("footer").hidden = !hosted;
 act(load)();
 </script>
 </html>

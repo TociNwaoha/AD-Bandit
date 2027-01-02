@@ -22,6 +22,7 @@ from adbandit.api.workspaces import Out
 from adbandit.audit import record
 from adbandit.config import get_settings
 from adbandit.crypto import decrypt, encrypt
+from adbandit.data_deletion import forget_connection
 from adbandit.db import set_context
 from adbandit.guardrails import SPENDING, lock_workspace
 from adbandit.importer import schedule_import
@@ -229,6 +230,7 @@ def _save(
         label=label,
         token_encrypted=encrypt(sign_in.token),
         expires_at=sign_in.expires_at,
+        network_user_id=sign_in.user_id,
     )
     session.add(connection)
     session.flush()
@@ -268,7 +270,8 @@ def _save(
         f"user:{user_id}",
         "network.connected",
         connection.id,
-        {"network": network, "accounts": [i.external_id for i in found]},
+        # No account names or numbers: history is permanent, and customers can delete those.
+        {"network": network, "accounts": len(found)},
     )
     return accounts
 
@@ -301,13 +304,15 @@ def choose_account(account_id: UUID, body: SyncingIn, access: Admin) -> AdAccoun
 
 
 @router.delete("/workspaces/{workspace_id}/connections/{connection_id}", status_code=204)
-def disconnect(connection_id: UUID, access: Admin) -> None:
-    """Forget a sign-in at once. Results already read stay until they are deleted."""
+def disconnect(connection_id: UUID, access: Admin, delete_data: bool = False) -> None:
+    """Forget a sign-in at once. Results already read stay, unless delete_data is set."""
     session = access.session
     lock_workspace(session, access.workspace_id)
     connection = session.get(Connection, connection_id)
     if connection is None:
         raise HTTPException(404, "connection not found")
+    if delete_data and connection.network == "simulated":
+        raise HTTPException(409, "the simulated network holds no data of yours")
     running = session.scalars(
         select(NetworkCampaign.id)
         .join(AdAccount, AdAccount.id == NetworkCampaign.ad_account_id)
@@ -316,12 +321,17 @@ def disconnect(connection_id: UUID, access: Admin) -> None:
     if running:
         raise HTTPException(409, "pause the running campaigns first; they could not be stopped")
     token = decrypt(connection.token_encrypted) if connection.token_encrypted else None
-    connection.status, connection.token_encrypted = "disconnected", None
-    record(session, access.workspace_id, access.actor, "network.disconnected", connection.id)
+    network = connection.network
+    if delete_data:
+        forget_connection(session, connection)
+    else:
+        connection.status, connection.token_encrypted = "disconnected", None
+    action = "network.data_deleted" if delete_data else "network.disconnected"
+    record(session, access.workspace_id, access.actor, action, connection_id)
     session.commit()
-    if token and connection.network != "simulated":
+    if token and network != "simulated":
         try:
-            get_source(connection.network).revoke(token)
+            get_source(network).revoke(token)
         except (KeyError, NetworkError) as e:
             # Our copy is gone either way, which is what stops the access.
-            log.warning("%s did not confirm forgetting a sign-in: %s", connection.network, e)
+            log.warning("%s did not confirm forgetting a sign-in: %s", network, e)

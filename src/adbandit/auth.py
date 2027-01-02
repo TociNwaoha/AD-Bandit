@@ -1,11 +1,14 @@
-"""Who is calling. Passwords live with a hosted sign-in service; this only checks its tokens."""
+"""Who is calling, for API clients that send a token from a hosted sign-in service.
+
+The hosted web page signs people in with a password instead. See passwords.py.
+"""
 
 from functools import lru_cache
-from typing import Annotated, Any
+from typing import Any
 
 import jwt
-from fastapi import Depends, HTTPException
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -13,17 +16,13 @@ from sqlalchemy.orm import Session
 from adbandit.config import get_settings
 from adbandit.models import User
 
-_bearer = HTTPBearer(auto_error=False)
-
 
 @lru_cache
 def _published_keys(url: str) -> jwt.PyJWKClient:
     return jwt.PyJWKClient(url, cache_keys=True)
 
 
-def read_token(
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> dict[str, Any]:
+def read_token(credentials: HTTPAuthorizationCredentials | None) -> dict[str, Any]:
     settings = get_settings()
     if credentials is None:
         raise HTTPException(401, "sign in first", headers={"WWW-Authenticate": "Bearer"})

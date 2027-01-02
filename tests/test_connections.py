@@ -113,6 +113,7 @@ def google(web: FakeWeb) -> FakeWeb:
 @pytest.fixture
 def meta(web: FakeWeb) -> FakeWeb:
     web.on("/oauth/access_token", {"access_token": "meta-token", "expires_in": 5_183_944})
+    web.on("/me", {"id": "meta-user-7"})
     web.on(
         "/me/permissions",
         {"data": [{"permission": "ads_read", "status": "granted"}]},

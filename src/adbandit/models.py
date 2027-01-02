@@ -108,6 +108,51 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(default=now)
 
 
+class Password(Base):
+    """Only for people who sign in on the hosted web page."""
+
+    __tablename__ = "passwords"
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    hash: Mapped[str]
+
+
+class BrowserSession(Base):
+    """A browser that is signed in. Deleting the row signs it out."""
+
+    __tablename__ = "browser_sessions"
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime]
+
+
+class PasswordLink(Base):
+    """A link to choose a password with. Works once."""
+
+    __tablename__ = "password_links"
+    token_hash: Mapped[str] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    expires_at: Mapped[datetime]
+
+
+class SignInAttempt(Base):
+    """Recent attempts per email, to stop password guessing."""
+
+    __tablename__ = "sign_in_attempts"
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    email: Mapped[str] = mapped_column(index=True)
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
+class DeletionRequest(Base):
+    """Proof for someone who asked Meta to have their data deleted. Says nothing about who."""
+
+    __tablename__ = "deletion_requests"
+    code: Mapped[str] = mapped_column(primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(default=now)
+
+
 class Workspace(Base):
     __tablename__ = "workspaces"
     __table_args__ = (
@@ -163,6 +208,8 @@ class Connection(InWorkspace, Base):
     expires_at: Mapped[datetime | None]
     # connected, needs_reconnect or disconnected
     status: Mapped[str] = mapped_column(default="connected")
+    # Who signed in, as Meta names them to this app. Meta uses it to ask for their data's deletion.
+    network_user_id: Mapped[str | None] = mapped_column(index=True)
 
 
 class AdAccount(InWorkspace, Base):

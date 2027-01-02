@@ -63,7 +63,9 @@ class Meta:
             raise NetworkError("Permission to read ads was not given")
         seconds = lasting.get("expires_in")
         return SignIn(
-            token, datetime.now(UTC) + timedelta(seconds=int(seconds)) if seconds else None
+            token,
+            datetime.now(UTC) + timedelta(seconds=int(seconds)) if seconds else None,
+            user_id=str(self._graph(token, "me", fields="id")["id"]),
         )
 
     def revoke(self, token: str) -> None:
